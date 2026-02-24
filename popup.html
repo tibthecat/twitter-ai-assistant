@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Reply Assistant</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --bg: #0a0a0f;
+      --bg2: #0f0f18;
+      --bg3: #14141e;
+      --border: rgba(99, 102, 241, 0.15);
+      --accent: #6366f1;
+      --accent-light: #a5b4fc;
+      --text: #e5e7eb;
+      --text-muted: #6b7280;
+      --text-dim: #374151;
+      --success: #34d399;
+      --error: #f87171;
+    }
+
+    body {
+      width: 360px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'IBM Plex Sans', sans-serif;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    /* ─── Header ─────────────────────────────────────────────────────── */
+
+    .header {
+      padding: 16px 18px 12px;
+      background: var(--bg2);
+      border-bottom: 1px solid var(--border);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .header::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at 0% 0%, rgba(99,102,241,0.12) 0%, transparent 65%);
+      pointer-events: none;
+    }
+
+    .header-logo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .logo-icon {
+      width: 22px;
+      height: 22px;
+      color: var(--accent);
+    }
+
+    .header h1 {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--accent-light);
+      letter-spacing: 0.02em;
+    }
+
+    .header-sub {
+      font-size: 10px;
+      color: var(--text-muted);
+      font-family: 'IBM Plex Mono', monospace;
+      letter-spacing: 0.04em;
+    }
+
+    /* ─── Status ─────────────────────────────────────────────────────── */
+
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 18px;
+      background: var(--bg3);
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+      font-size: 11px;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      flex-shrink: 0;
+    }
+
+    .status-dot.active {
+      background: var(--success);
+      box-shadow: 0 0 6px rgba(52, 211, 153, 0.5);
+      animation: pulse 2s infinite;
+    }
+
+    .status-dot.error {
+      background: var(--error);
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    #status-text {
+      color: var(--text-muted);
+    }
+
+    /* ─── Tabs ───────────────────────────────────────────────────────── */
+
+    .tabs {
+      display: flex;
+      background: var(--bg2);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab {
+      flex: 1;
+      padding: 9px 0;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-dim);
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      text-align: center;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: color 0.15s, border-color 0.15s;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+    }
+
+    .tab.active {
+      color: var(--accent-light);
+      border-bottom-color: var(--accent);
+    }
+
+    .tab:hover:not(.active) {
+      color: var(--text-muted);
+    }
+
+    /* ─── Sections ───────────────────────────────────────────────────── */
+
+    .section {
+      display: none;
+      padding: 14px 18px;
+    }
+
+    .section.active {
+      display: block;
+    }
+
+    /* ─── Form Elements ──────────────────────────────────────────────── */
+
+    .field {
+      margin-bottom: 14px;
+    }
+
+    label {
+      display: block;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+    }
+
+    input[type="text"],
+    input[type="password"],
+    textarea,
+    select {
+      width: 100%;
+      background: var(--bg3);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 7px;
+      padding: 8px 10px;
+      color: var(--text);
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      outline: none;
+      transition: border-color 0.15s;
+      resize: vertical;
+    }
+
+    input:focus, textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(99,102,241,0.1);
+    }
+
+    textarea {
+      min-height: 70px;
+    }
+
+    .hint {
+      font-size: 10px;
+      color: var(--text-dim);
+      margin-top: 4px;
+      line-height: 1.4;
+    }
+
+    .hint a {
+      color: var(--accent-light);
+      text-decoration: none;
+    }
+
+    .hint a:hover { text-decoration: underline; }
+
+    /* ─── Buttons ────────────────────────────────────────────────────── */
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      font-family: 'IBM Plex Sans', sans-serif;
+      transition: all 0.15s;
+      letter-spacing: 0.02em;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      width: 100%;
+      justify-content: center;
+    }
+
+    .btn-primary:hover {
+      background: #4f46e5;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(99,102,241,0.3);
+    }
+
+    .btn-primary:active {
+      transform: translateY(0);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      border: 1px solid rgba(255,255,255,0.1);
+      color: var(--text-muted);
+    }
+
+    .btn-ghost:hover {
+      border-color: rgba(255,255,255,0.2);
+      color: var(--text);
+    }
+
+    /* ─── Key Input Group ────────────────────────────────────────────── */
+
+    .key-group {
+      display: flex;
+      gap: 6px;
+    }
+
+    .key-group input {
+      flex: 1;
+    }
+
+    .key-reveal {
+      background: var(--bg3);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 7px;
+      padding: 0 10px;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 11px;
+      transition: color 0.15s;
+    }
+
+    .key-reveal:hover { color: var(--text); }
+
+    /* ─── Toast ──────────────────────────────────────────────────────── */
+
+    .toast {
+      position: fixed;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%) translateY(40px);
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 9999px;
+      padding: 7px 16px;
+      font-size: 11px;
+      color: var(--accent-light);
+      opacity: 0;
+      transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+      white-space: nowrap;
+      z-index: 999;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .toast.success { color: var(--success); border-color: rgba(52,211,153,0.2); }
+    .toast.error { color: var(--error); border-color: rgba(248,113,113,0.2); }
+
+    /* ─── About Section ──────────────────────────────────────────────── */
+
+    .about-card {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+
+    .about-card h3 {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent-light);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 8px;
+    }
+
+    .feature-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .feature-list li {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+    }
+
+    .feature-list .icon {
+      color: var(--accent);
+      font-size: 12px;
+      flex-shrink: 0;
+      margin-top: 0px;
+    }
+
+    .divider {
+      height: 1px;
+      background: rgba(255,255,255,0.05);
+      margin: 10px 0;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      font-size: 12px;
+      color: var(--text);
+      font-weight: normal;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+
+    .toggle-row input[type="checkbox"] {
+      width: 14px;
+      height: 14px;
+      accent-color: var(--accent);
+    }
+
+    .toggle-label { color: var(--text-muted); }
+
+    .threshold-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .threshold-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .threshold-item input {
+      width: 48px !important;
+      padding: 4px 6px !important;
+      text-align: center;
+    }
+
+    .tier-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .tier-dot.high { background: #6366f1; box-shadow: 0 0 5px rgba(99,102,241,0.6); }
+    .tier-dot.mid  { background: #818cf8; opacity: 0.7; }
+    .tier-dot.low  { background: #374151; }
+
+    
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10px;
+      color: var(--text-dim);
+      font-family: 'IBM Plex Mono', monospace;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div class="header-logo">
+      <svg class="logo-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M12 2L13.5 8.5L20 10L13.5 11.5L12 18L10.5 11.5L4 10L10.5 8.5L12 2Z" fill="currentColor"/>
+        <path d="M19 15L19.75 17.25L22 18L19.75 18.75L19 21L18.25 18.75L16 18L18.25 17.25L19 15Z" fill="currentColor" opacity="0.6"/>
+      </svg>
+      <h1>AI Reply Assistant</h1>
+    </div>
+    <div class="header-sub">Blockchain × AI × Graphics</div>
+  </div>
+
+  <div class="status-bar">
+    <div class="status-dot" id="status-dot"></div>
+    <span id="status-text">Not configured</span>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="config">Config</button>
+    <button class="tab" data-tab="profile">Profile</button>
+    <button class="tab" data-tab="highlights">Highlights</button>
+    <button class="tab" data-tab="about">About</button>
+  </div>
+
+  <!-- CONFIG TAB -->
+  <div class="section active" id="tab-config">
+    <div class="field">
+      <label>Anthropic API Key</label>
+      <div class="key-group">
+        <input type="password" id="api-key" placeholder="sk-ant-api03-..." autocomplete="off"/>
+        <button class="key-reveal" id="toggle-key">👁</button>
+      </div>
+      <p class="hint">Get yours at <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a> — stored locally, never sent anywhere except Anthropic.</p>
+    </div>
+
+    <button class="btn btn-primary" id="save-config">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M5 12l5 5L20 7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Save & Activate
+    </button>
+  </div>
+
+  <!-- PROFILE TAB -->
+  <div class="section" id="tab-profile">
+    <div class="field">
+      <label>Your Twitter Handle</label>
+      <input type="text" id="twitter-handle" placeholder="@yourhandle"/>
+    </div>
+
+    <div class="field">
+      <label>Your Expertise</label>
+      <textarea id="expertise" placeholder="Blockchain/Solidity security, AI/ML, 3D rendering..."></textarea>
+      <p class="hint">What you actually know well. The AI will reference this to sound like you.</p>
+    </div>
+
+    <div class="field">
+      <label>Your Style</label>
+      <textarea id="style" placeholder="Technical and concise. Builder mindset. Direct. Learning in public..."></textarea>
+      <p class="hint">Describe how you write. Adjectives + examples work best.</p>
+    </div>
+
+    <div class="field">
+      <label>Avoid</label>
+      <input type="text" id="avoid" placeholder="buzzwords, excessive hype, being agreeable for no reason..."/>
+      <p class="hint">What you never want in a reply.</p>
+    </div>
+
+    <div class="field">
+      <label>Twitter Bio / Persona</label>
+      <textarea id="persona" placeholder="Building at the intersection of Blockchain × AI × Graphics..."></textarea>
+    </div>
+
+    <button class="btn btn-primary" id="save-profile">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M5 12l5 5L20 7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Save Profile
+    </button>
+  </div>
+
+  <!-- HIGHLIGHTS TAB -->
+  <div class="section" id="tab-highlights">
+
+    <div class="field">
+      <label>Highlighting</label>
+      <label class="toggle-row">
+        <input type="checkbox" id="highlight-enabled" checked/>
+        <span class="toggle-label">Score & highlight tweets in feed</span>
+      </label>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="field">
+      <label>Topic Keywords</label>
+      <textarea id="topics" rows="5" placeholder="solidity, mev, diffusion model, ray tracing..."></textarea>
+      <p class="hint">One keyword per line (or comma-separated). Tweets mentioning these get higher scores.</p>
+    </div>
+
+    <div class="field">
+      <label>Priority Authors</label>
+      <textarea id="priority-authors" rows="4" placeholder="samczsun&#10;nader_dabit&#10;FreyaHolmer"></textarea>
+      <p class="hint">One handle per line (no @). These always get a score boost.</p>
+    </div>
+
+    <div class="field">
+      <label>Score Thresholds</label>
+      <div class="threshold-row">
+        <div class="threshold-item">
+          <div class="tier-dot high"></div>
+          <span>High ≥</span>
+          <input type="number" id="tier-high" value="70" min="1" max="99" style="width:48px; text-align:center;"/>
+        </div>
+        <div class="threshold-item">
+          <div class="tier-dot mid"></div>
+          <span>Mid ≥</span>
+          <input type="number" id="tier-mid" value="40" min="1" max="99" style="width:48px; text-align:center;"/>
+        </div>
+      </div>
+      <p class="hint">Scores below Mid threshold are shown dimly or hidden.</p>
+    </div>
+
+    <div class="field">
+      <label>First Mover Settings</label>
+      <div class="threshold-row">
+        <div class="threshold-item">
+          <span>Max replies</span>
+          <input type="number" id="low-reply-threshold" value="5" min="0" max="50" style="width:48px; text-align:center;"/>
+        </div>
+        <div class="threshold-item">
+          <span>Fresh window</span>
+          <input type="number" id="fresh-minutes" value="45" min="5" max="240" style="width:48px; text-align:center;"/>
+          <span>min</span>
+        </div>
+      </div>
+      <p class="hint">Tweets with few replies posted recently get a first-mover bonus.</p>
+    </div>
+
+    <button class="btn btn-primary" id="save-highlights">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M5 12l5 5L20 7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Save Highlights Config
+    </button>
+  </div>
+
+  <!-- ABOUT TAB -->
+  <div class="section" id="tab-about">
+    <div class="about-card">
+      <h3>How it works</h3>
+      <ul class="feature-list">
+        <li><span class="icon">★</span> Hover any tweet → click "AI Reply" button</li>
+        <li><span class="icon">★</span> 3-agent pipeline reads context & generates replies</li>
+        <li><span class="icon">★</span> 3 options: Insight / Engage / Relate</li>
+        <li><span class="icon">★</span> Click "Use Reply" → auto-inserted into Twitter</li>
+        <li><span class="icon">★</span> You edit & send — full control always</li>
+      </ul>
+    </div>
+
+    <div class="about-card">
+      <h3>The 3-Agent Pipeline</h3>
+      <ul class="feature-list">
+        <li><span class="icon">①</span> <div><strong style="color:#e5e7eb">Context Reader</strong> — analyzes tweet, detects domain, extracts key points</div></li>
+        <li><span class="icon">②</span> <div><strong style="color:#e5e7eb">Style Matcher</strong> — generates replies matching your voice & expertise</div></li>
+        <li><span class="icon">③</span> <div><strong style="color:#e5e7eb">Tone Picker</strong> — varies across Insight / Engage / Relate strategies</div></li>
+      </ul>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="version-badge">
+      <svg width="10" height="10" viewBox="0 0 24 24" fill="none"><path d="M12 2L13.5 8.5L20 10L13.5 11.5L12 18L10.5 11.5L4 10L10.5 8.5L12 2Z" fill="currentColor"/></svg>
+      v1.0.0 — Blockchain × AI × Graphics
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
