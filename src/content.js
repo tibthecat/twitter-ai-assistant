@@ -41,9 +41,12 @@
     settings = await getSettings();
     highlightConfig = buildHighlightConfig(settings.highlightSettings);
 
-    if (!settings.apiKey) {
-      console.log('[AI Assistant] No API key — open popup to configure.');
-      return;
+    // we used to bail out if no model name was set, but the background worker now
+    // handles an undefined model by letting the server choose its default. that
+    // makes it possible to operate with an empty field (e.g. when you just want
+    // to hit whatever model ollama is currently serving).
+    if (!settings.modelName) {
+      console.log('[AI Assistant] No model name set – replies will use server default model.');
     }
     startObserver();
   }
@@ -61,7 +64,15 @@
 
   function getSettings() {
     return new Promise(resolve => {
-      chrome.runtime.sendMessage({ type: 'GET_SETTINGS' }, res => resolve(res || {}));
+      chrome.runtime.sendMessage({ type: 'GET_SETTINGS' }, res => {
+        if (chrome.runtime.lastError) {
+          // background worker may have reloaded; return empty settings and continue
+          console.warn('[AI Assistant] getSettings failed:', chrome.runtime.lastError.message);
+          resolve({});
+        } else {
+          resolve(res || {});
+        }
+      });
     });
   }
 
@@ -224,7 +235,8 @@
     else if (tier === 'mid') article.classList.add('ai-highlight-mid');
 
     // Skip badge for low-score tweets to reduce noise
-    if (tier === 'low' && score < 15) return;
+    // TODO: might enable it later
+    //if (tier === 'low' && score < 15) return;
 
     const badge = document.createElement('div');
     badge.className = `ai-score-badge ai-tier-${tier}`;
@@ -283,9 +295,17 @@
           tweetAuthor: data.author,
           threadContext: data.context,
           userProfile: settings.userProfile || {},
-          apiKey: settings.apiKey
+          modelName: settings.modelName,
+          apiEndpoint: settings.apiEndpoint
         }
-      }, resolve);
+      }, res => {
+        if (chrome.runtime.lastError) {
+          console.warn('[AI Assistant] GENERATE_REPLIES failed:', chrome.runtime.lastError.message);
+          resolve({ error: 'Extension background not ready; try again' });
+        } else {
+          resolve(res);
+        }
+      });
     });
 
     if (result.error) panel.innerHTML = errorHTML(result.error);
@@ -330,7 +350,9 @@
 
   function errorHTML(msg) {
     return `<div class="ai-panel-header"><span class="ai-panel-title">Error</span><button class="ai-close-btn" onclick="this.closest('.ai-reply-panel').remove()">✕</button></div>
-    <div class="ai-error"><span>⚠️ ${escapeHTML(msg)}</span><p>Check your API key in the extension popup.</p></div>`;
+    <div class="ai-error"><span>⚠️ ${escapeHTML(msg)}</span>
+      <p>Make sure a local model is running (<code>ollama serve</code>) and that the model name in the popup matches.</p>
+    </div>`;
   }
 
   function repliesHTML(data) {

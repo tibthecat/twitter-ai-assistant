@@ -1,5 +1,8 @@
 // Background service worker
-// Handles Anthropic API calls (avoids CORS issues from content script)
+// Routes requests to a local LLM served by ollama instead of Anthropic.
+// Content script asks for replies; the worker formats prompts and forwards
+// them to http://localhost:11434 (default ollama HTTP server). This keeps
+// the extension simple and removes the need for an external API key.
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.type === 'GENERATE_REPLIES') {
@@ -7,53 +10,105 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true; // Keep message channel open for async
   }
   if (request.type === 'GET_SETTINGS') {
-    chrome.storage.sync.get(['apiKey', 'userProfile', 'customStyle', 'highlightSettings'], sendResponse);
+    // include apiEndpoint so popup can populate the field
+    chrome.storage.sync.get(['modelName', 'apiEndpoint', 'userProfile', 'customStyle', 'highlightSettings'], sendResponse);
     return true;
   }
   if (request.type === 'SAVE_SETTINGS') {
     chrome.storage.sync.set(request.payload, () => sendResponse({ success: true }));
     return true;
   }
+  if (request.type === 'FETCH_MODELS') {
+    handleFetchModels(request.payload).then(sendResponse);
+    return true;
+  }
 });
 
-async function handleGenerateReplies({ tweetText, tweetAuthor, threadContext, userProfile, apiKey }) {
+async function handleGenerateReplies({ tweetText, tweetAuthor, threadContext, userProfile, modelName, apiEndpoint }) {
   try {
     const systemPrompt = buildSystemPrompt(userProfile);
     const userPrompt = buildUserPrompt(tweetText, tweetAuthor, threadContext);
 
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
+    // if the user left the model name blank, we should not force a specific
+    // model; let the server default to whatever it has loaded. previously we
+    // hard-coded 'llama2' which would fail when that model wasn't available.
+    const hasModel = modelName && modelName.trim().length > 0;
+    const model = hasModel ? modelName : undefined;
+
+    // allow host/port overrides via settings; fall back to localhost
+    const endpoint = (apiEndpoint || 'http://localhost:11434').replace(/\/+$/, '');
+    const url = `${endpoint}/v1/chat/completions`;
+
+    console.debug('[AI Assistant] sending request to', url, 'model', model || '<server default>');
+
+    const payload = {
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt }
+      ],
+      max_tokens: 1024
+    };
+    if (model) payload.model = model;
+
+    const response = await fetch(url, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01'
+        'Content-Type': 'application/json'
       },
-      body: JSON.stringify({
-        model: 'claude-opus-4-6',
-        max_tokens: 1024,
-        system: systemPrompt,
-        messages: [{ role: 'user', content: userPrompt }]
-      })
+      body: JSON.stringify(payload)
     });
 
     if (!response.ok) {
-      const err = await response.json();
-      return { error: err.error?.message || 'API error' };
+      const errText = await response.text();
+      if (response.status === 403) {
+        // model not found or unauthorized; fetch list for debugging
+        const listResp = await handleFetchModels({ apiEndpoint });
+        const available = Array.isArray(listResp.models)
+          ? listResp.models.map(m => m.name).join(', ')
+          : 'unknown';
+        return {
+          error: `Model not found (HTTP 403). Available models: ${available}`
+        };
+      }
+      return { error: `local model error (${response.status}): ${errText}` };
     }
 
     const data = await response.json();
-    const text = data.content[0].text;
+    // OE API returns choices array similar to OpenAI
+    const text = data?.choices?.[0]?.message?.content || '';
 
-    // Parse the structured JSON response
     const replies = parseReplies(text);
     return { replies };
+  } catch (err) {
+    // network errors during fetch typically mean the local ollama server is
+    // unreachable. inform the user accordingly rather than just passing along
+    // "Failed to fetch" which is confusing.
+    if (err && err.message && err.message.toLowerCase().includes('failed to fetch')) {
+      return {
+        error: 'Unable to contact local model. Is `ollama serve` running and is the model name correct?'
+      };
+    }
+    return { error: err.message };
+  }
+}
 
+async function handleFetchModels({ apiEndpoint }) {
+  try {
+    const endpoint = (apiEndpoint || 'http://localhost:11434').replace(/\/+$/, '');
+    const url = `${endpoint}/api/tags`;
+    const response = await fetch(url);
+    if (!response.ok) {
+      return { error: `HTTP ${response.status}` };
+    }
+    const data = await response.json();
+    return { models: data.models || [] };
   } catch (err) {
     return { error: err.message };
   }
 }
 
 function buildSystemPrompt(userProfile) {
+  // prompt text remains the same, independent of backend
   const defaults = {
     name: 'a dev',
     expertise: 'Blockchain/Solidity security, AI/ML applications, 3D rendering & graphics engineering',

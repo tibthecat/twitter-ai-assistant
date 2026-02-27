@@ -7,10 +7,14 @@ const $ = id => document.getElementById(id);
 chrome.runtime.sendMessage({ type: 'GET_SETTINGS' }, (settings) => {
   if (!settings) return;
 
-  if (settings.apiKey) {
-    $('api-key').value = settings.apiKey;
-    updateStatus(true);
+  if (settings.apiEndpoint) {
+    $('api-endpoint').value = settings.apiEndpoint;
   }
+  if (settings.modelName) {
+    $('model-name').value = settings.modelName;
+  }
+  // treat either endpoint or model name as enough to be "active"
+  if (settings.apiEndpoint || settings.modelName) updateStatus(true);
 
   if (settings.userProfile) {
     const p = settings.userProfile;
@@ -59,33 +63,44 @@ document.querySelectorAll('.tab').forEach(tab => {
 
 // ─── Toggle API Key Visibility ───────────────────────────────────────────────
 
-$('toggle-key').addEventListener('click', () => {
-  const input = $('api-key');
-  const isHidden = input.type === 'password';
-  input.type = isHidden ? 'text' : 'password';
-  $('toggle-key').textContent = isHidden ? '🔒' : '👁';
-});
+// no secrets to toggle when using local model
 
 // ─── Save Config ────────────────────────────────────────────────────────────
 
-$('save-config').addEventListener('click', () => {
-  const apiKey = $('api-key').value.trim();
+$('save-config').addEventListener('click', async () => {
+  let modelName = $('model-name').value.trim();
+  const apiEndpoint = $('api-endpoint').value.trim() || 'http://localhost:11434';
 
-  if (!apiKey) {
-    showToast('Please enter your API key', 'error');
-    return;
+  // when blank, the server will pick its own default model; warn the user to
+  // make sure they understand that behaviour.
+  if (!modelName) {
+    showToast('Using server default model (no name specified)', '');
   }
 
-  if (!apiKey.startsWith('sk-ant')) {
-    showToast('Invalid key format', 'error');
-    return;
+  if (modelName) {
+    const result = await resolveModel(apiEndpoint, modelName);
+    if (!result.ok) {
+      showToast(
+        'Model "' + modelName + '" not found at ' + apiEndpoint + '. ' +
+        'Check `ollama ls` output and remove any ":latest" tag if present.',
+        'error'
+      );
+      return;
+    }
+    if (result.finalName && result.finalName !== modelName) {
+      showToast(
+        `Using model name "${result.finalName}" (stripped tag) instead of "${modelName}"`,
+        ''
+      );
+      modelName = result.finalName;
+    }
   }
 
   chrome.runtime.sendMessage({
     type: 'SAVE_SETTINGS',
-    payload: { apiKey }
+    payload: { modelName, apiEndpoint }
   }, () => {
-    updateStatus(true);
+    updateStatus(!!modelName || !!apiEndpoint);
     showToast('✓ Saved! Refresh Twitter to activate', 'success');
   });
 });
@@ -151,20 +166,49 @@ $('save-highlights').addEventListener('click', () => {
 
 
 
-function updateStatus(hasKey) {
+function updateStatus(hasModel) {
   const dot = $('status-dot');
   const text = $('status-text');
 
-  if (hasKey) {
+  if (hasModel) {
     dot.classList.add('active');
     dot.classList.remove('error');
-    text.textContent = 'Active — API key configured';
+    text.textContent = 'Active — model configured';
     text.style.color = '#34d399';
   } else {
     dot.classList.remove('active');
     text.textContent = 'Not configured';
     text.style.color = '';
   }
+}
+
+// ─── Model validation helper ─────────────────────────────────────────────────
+
+// fetch `/v1/models` from the given endpoint and check for the named model.
+// returns { ok: bool, finalName?: string }
+// ask the background worker to fetch `/v1/models` for us. avoids CORS errors
+async function resolveModel(endpoint, name) {
+  return new Promise(resolve => {
+    chrome.runtime.sendMessage(
+      { type: 'FETCH_MODELS', payload: { apiEndpoint: endpoint } },
+      res => {
+        if (chrome.runtime.lastError) {
+          console.warn('[AI Assistant] FETCH_MODELS failed:', chrome.runtime.lastError.message);
+          resolve({ ok: false });
+          return;
+        }
+        if (!res || res.error || !Array.isArray(res.models)) {
+          resolve({ ok: false });
+          return;
+        }
+        const models = res.models.map(m => m.name);
+        if (models.includes(name)) return resolve({ ok: true, finalName: name });
+        const stripped = name.replace(/:latest$/, '');
+        if (stripped !== name && models.includes(stripped)) return resolve({ ok: true, finalName: stripped });
+        resolve({ ok: false });
+      }
+    );
+  });
 }
 
 // ─── Toast ───────────────────────────────────────────────────────────────────

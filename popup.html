@@ -452,12 +452,14 @@
   <!-- CONFIG TAB -->
   <div class="section active" id="tab-config">
     <div class="field">
-      <label>Anthropic API Key</label>
-      <div class="key-group">
-        <input type="password" id="api-key" placeholder="sk-ant-api03-..." autocomplete="off"/>
-        <button class="key-reveal" id="toggle-key">👁</button>
-      </div>
-      <p class="hint">Get yours at <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a> — stored locally, never sent anywhere except Anthropic.</p>
+      <label>Local server URL</label>
+      <input type="text" id="api-endpoint" placeholder="http://localhost:11434" autocomplete="off" />
+      <p class="hint">URL where <code>ollama serve</code> is listening. You can use 127.0.0.1 or a custom port.</p>
+    </div>
+    <div class="field">
+      <label>Local model (ollama)</label>
+      <input type="text" id="model-name" placeholder="e.g. llama2" autocomplete="off" />
+      <p class="hint">Name of a model served by the endpoint above. Leave blank for default model. No API key required.</p>
     </div>
 
     <button class="btn btn-primary" id="save-config">

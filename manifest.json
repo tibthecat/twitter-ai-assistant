@@ -7,14 +7,12 @@
     "storage",
     "activeTab"
   ],
-  "host_permissions": [
-    "https://twitter.com/*",
-    "https://x.com/*",
-    "https://api.anthropic.com/*"
+  "host_permissions": [    
+    "https://x.com/*"
   ],
   "content_scripts": [
     {
-      "matches": ["https://twitter.com/*", "https://x.com/*"],
+      "matches": ["https://x.com/*"],
       "js": ["src/content.js"],
       "css": ["src/styles.css"],
       "run_at": "document_idle"
